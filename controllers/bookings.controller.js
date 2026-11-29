@@ -4,12 +4,19 @@ import User from '../models/User.js';
 
 export const getAllBookings = async (req, res) => {
   try {
-    const { customerId, vendorId, serviceId, status } = req.query;
+    const { status } = req.query;
     const filter = {};
 
-    if (customerId) filter.customerId = customerId;
-    if (vendorId) filter.vendorId = vendorId;
-    if (serviceId) filter.serviceId = serviceId;
+    if (req.user.role === 'customer') {
+      filter.customerId = req.user._id;
+    } else if (req.user.role === 'vendor') {
+      filter.vendorId = req.user._id;
+    } else if (req.user.role === 'admin') {
+      if (req.query.customerId) filter.customerId = req.query.customerId;
+      if (req.query.vendorId) filter.vendorId = req.query.vendorId;
+      if (req.query.serviceId) filter.serviceId = req.query.serviceId;
+    }
+
     if (status) filter.status = status;
 
     const bookings = await Booking.find(filter).sort({ createdAt: -1 }).exec();
@@ -26,6 +33,15 @@ export const getBookingById = async (req, res) => {
     if (!booking) {
       return res.status(404).json({ message: 'Booking not found' });
     }
+
+    if (
+      req.user.role !== 'admin' &&
+      booking.customerId !== req.user._id &&
+      booking.vendorId !== req.user._id
+    ) {
+      return res.status(403).json({ message: 'Forbidden: You do not have access to this booking' });
+    }
+
     return res.status(200).json(booking);
   } catch (err) {
     console.error('Error fetching booking by ID:', err);
@@ -35,22 +51,20 @@ export const getBookingById = async (req, res) => {
 
 export const createBooking = async (req, res) => {
   try {
-    const {
-      serviceId,
-      customerId,
-      eventDate,
-      eventLocation,
-      guestCount,
-      message,
-    } = req.body;
+    const { serviceId, eventDate, eventLocation, guestCount, message } = req.body;
+    const customerId = req.user._id;
 
-    if (!serviceId || !customerId || !eventDate || !eventLocation) {
+    if (!serviceId || !eventDate || !eventLocation) {
       return res.status(400).json({ message: 'Missing required booking fields' });
     }
 
     const service = await Service.findById(serviceId);
     if (!service) {
       return res.status(404).json({ message: 'Service not found' });
+    }
+
+    if (service.status !== 'approved' || !service.isActive) {
+      return res.status(400).json({ message: 'This service is not currently available for booking.' });
     }
 
     // Prevent vendors from booking their own service
@@ -74,7 +88,7 @@ export const createBooking = async (req, res) => {
     const customer = await User.findById(customerId);
 
     const bookingData = {
-      _id: req.body._id || `bkg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      _id: `bkg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       serviceId,
       serviceName: service.serviceName,
       serviceImage: service.images?.[0] || '',
@@ -83,9 +97,9 @@ export const createBooking = async (req, res) => {
       vendorName: service.vendorName,
       vendorBusinessName: service.vendorBusinessName,
       customerId,
-      customerName: customer?.name || req.body.customerName || 'Customer',
-      customerEmail: customer?.email || req.body.customerEmail || '',
-      customerPhone: customer?.phone || req.body.customerPhone || '',
+      customerName: customer?.name || req.user.name || 'Customer',
+      customerEmail: customer?.email || req.user.email || '',
+      customerPhone: customer?.phone || '',
       eventDate,
       eventLocation,
       estimatedPrice: service.price || 0,
@@ -118,6 +132,10 @@ export const updateBookingStatus = async (req, res) => {
       return res.status(404).json({ message: 'Booking not found' });
     }
 
+    if (booking.vendorId !== req.user._id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Forbidden: You cannot modify another vendor\'s booking request' });
+    }
+
     if (booking.status !== 'pending') {
       return res.status(400).json({
         message: `This booking is already ${booking.status}. Decision is immutable.`,
@@ -142,6 +160,10 @@ export const cancelBooking = async (req, res) => {
 
     if (!booking) {
       return res.status(404).json({ message: 'Booking not found' });
+    }
+
+    if (booking.customerId !== req.user._id) {
+      return res.status(403).json({ message: 'Forbidden: You do not own this booking' });
     }
 
     if (booking.status !== 'pending') {

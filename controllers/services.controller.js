@@ -4,38 +4,53 @@ import User from '../models/User.js';
 export const getAllServices = async (req, res) => {
   try {
     const { category, status, isActive, vendorId, search, featured, limit } = req.query;
-    const filter = {};
+    const andConditions = [];
+
+    const role = req.user?.role;
+
+    // RBAC visibility: public & customers only see approved + active services
+    if (!req.user || role === 'customer') {
+      andConditions.push({ status: 'approved', isActive: true });
+    } else if (role === 'vendor') {
+      if (vendorId && vendorId === req.user._id) {
+        andConditions.push({ vendorId: req.user._id });
+      } else {
+        andConditions.push({
+          $or: [
+            { status: 'approved', isActive: true },
+            { vendorId: req.user._id },
+          ],
+        });
+      }
+    } else if (role === 'admin') {
+      if (status) andConditions.push({ status });
+      if (isActive !== undefined) {
+        andConditions.push({ isActive: isActive === 'true' || isActive === true });
+      }
+      if (vendorId) andConditions.push({ vendorId });
+    }
 
     if (category && category !== 'All' && category !== 'All Categories') {
-      filter.$or = [{ category: category }, { catagory: category }];
-    }
-
-    if (status) {
-      filter.status = status;
-    }
-
-    if (isActive !== undefined) {
-      filter.isActive = isActive === 'true' || isActive === true;
-    }
-
-    if (vendorId) {
-      filter.vendorId = vendorId;
+      andConditions.push({ $or: [{ category }, { catagory: category }] });
     }
 
     if (featured !== undefined) {
-      filter.featured = featured === 'true' || featured === true;
+      andConditions.push({ featured: featured === 'true' || featured === true });
     }
 
     if (search && search.trim()) {
       const regex = new RegExp(search.trim(), 'i');
-      filter.$or = [
-        { serviceName: regex },
-        { description: regex },
-        { vendorName: regex },
-        { location: regex },
-      ];
+      andConditions.push({
+        $or: [
+          { serviceName: regex },
+          { description: regex },
+          { vendorName: regex },
+          { location: regex },
+        ],
+      });
     }
 
+    const filter = andConditions.length > 0 ? { $and: andConditions } : {};
     let query = Service.find(filter).sort({ createdAt: -1 });
 
     if (limit) {
@@ -56,6 +71,13 @@ export const getServiceById = async (req, res) => {
     if (!service) {
       return res.status(404).json({ message: 'Service not found' });
     }
+
+    const isOwner = req.user && service.vendorId === req.user._id;
+    const isAdmin = req.user?.role === 'admin';
+    if (!isOwner && !isAdmin && (service.status !== 'approved' || !service.isActive)) {
+      return res.status(404).json({ message: 'Service not found or unavailable' });
+    }
+
     return res.status(200).json(service);
   } catch (err) {
     console.error('Error fetching service by ID:', err);
@@ -67,7 +89,6 @@ export const createService = async (req, res) => {
   try {
     const {
       serviceName,
-      vendorId,
       category,
       description,
       price,
@@ -77,7 +98,9 @@ export const createService = async (req, res) => {
       features,
     } = req.body;
 
-    if (!serviceName || !vendorId || !category || !description || price === undefined || !location) {
+    const vendorId = req.user._id;
+
+    if (!serviceName || !category || !description || price === undefined || !location) {
       return res.status(400).json({ message: 'Missing required service fields' });
     }
 
@@ -99,19 +122,25 @@ export const createService = async (req, res) => {
     }
 
     const serviceData = {
-      ...req.body,
-      _id: req.body._id || `srv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      category: category,
+      _id: `srv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      serviceName,
+      vendorId,
+      vendorName: vendor?.name || req.user.name || 'Wedding Vendor',
+      vendorBusinessName: vendor?.businessName || vendor?.name || req.user.name,
+      vendorAvatar: vendor?.image,
+      vendorRating: 5.0,
+      vendorReviewCount: 1,
+      category,
       catagory: category,
-      vendorName: req.body.vendorName || vendor?.name || 'Wedding Vendor',
-      vendorBusinessName: req.body.vendorBusinessName || vendor?.businessName || vendor?.name,
-      vendorAvatar: req.body.vendorAvatar || vendor?.image,
-      vendorRating: req.body.vendorRating || 5.0,
-      vendorReviewCount: req.body.vendorReviewCount || 1,
+      description,
+      price,
       priceUnit: priceUnit || 'Starting Package',
-      status: req.body.status || 'pending',
-      isActive: req.body.isActive !== undefined ? req.body.isActive : true,
-      featured: req.body.featured || false,
+      location,
+      images: Array.isArray(images) ? images : [],
+      features: Array.isArray(features) ? features : [],
+      status: 'pending',
+      isActive: true,
+      featured: false,
     };
 
     const service = new Service(serviceData);
@@ -127,17 +156,28 @@ export const createService = async (req, res) => {
 export const updateService = async (req, res) => {
   try {
     const { id } = req.params;
+    const existing = await Service.findById(id);
+    if (!existing) {
+      return res.status(404).json({ message: 'Service not found' });
+    }
+
+    if (existing.vendorId !== req.user._id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Forbidden: You do not own this service' });
+    }
+
     const updateData = { ...req.body, updatedAt: new Date() };
+    delete updateData._id;
+    delete updateData.vendorId;
+    if (req.user.role !== 'admin') {
+      delete updateData.status;
+      delete updateData.featured;
+    }
 
     if (updateData.category) {
       updateData.catagory = updateData.category;
     }
 
     const service = await Service.findByIdAndUpdate(id, updateData, { new: true });
-    if (!service) {
-      return res.status(404).json({ message: 'Service not found' });
-    }
-
     return res.status(200).json(service);
   } catch (err) {
     console.error('Error updating service:', err);
@@ -148,10 +188,16 @@ export const updateService = async (req, res) => {
 export const deleteService = async (req, res) => {
   try {
     const { id } = req.params;
-    const service = await Service.findByIdAndDelete(id);
-    if (!service) {
+    const existing = await Service.findById(id);
+    if (!existing) {
       return res.status(404).json({ message: 'Service not found' });
     }
+
+    if (existing.vendorId !== req.user._id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Forbidden: You do not own this service' });
+    }
+
+    await Service.findByIdAndDelete(id);
     return res.status(200).json({ message: 'Service deleted successfully', id });
   } catch (err) {
     console.error('Error deleting service:', err);
@@ -165,6 +211,10 @@ export const toggleServiceActive = async (req, res) => {
     const service = await Service.findById(id);
     if (!service) {
       return res.status(404).json({ message: 'Service not found' });
+    }
+
+    if (service.vendorId !== req.user._id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Forbidden: You do not own this service' });
     }
 
     // If activating, verify free plan limit

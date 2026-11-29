@@ -14,6 +14,7 @@ import User from "./models/User.js";
 import Service from "./models/Services.js";
 import Booking from "./models/Bookings.js";
 import Transaction from "./models/Transaction.js";
+import { handleStripeWebhook } from "./controllers/transactions.controller.js";
 import {
   INITIAL_USERS,
   INITIAL_SERVICES,
@@ -41,6 +42,8 @@ app.use(
   })
 );
 
+// Stripe needs the exact request bytes for signature verification.
+app.post(["/api/transactions/webhook", "/transactions/webhook"], express.raw({ type: "application/json" }), handleStripeWebhook);
 app.use(express.json());
 
 // Health check endpoints
@@ -97,10 +100,7 @@ const autoSeedIfEmpty = async () => {
   }
 };
 
-const MONGO_URI =
-  process.env.MONGODB_URI ||
-  "mongodb+srv://mashukurmanik_wed_plan:KhcVEz8eyWxJJFH9@cluster0.jcsvfv3.mongodb.net/wedplan";
-
+const MONGO_URI = process.env.MONGODB_URI || " "
 mongoose
   .connect(MONGO_URI, {
     dbName: "wedplan",

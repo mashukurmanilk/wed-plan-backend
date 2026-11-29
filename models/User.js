@@ -50,6 +50,9 @@ const userSchema = new mongoose.Schema(
     subscriptionExpiresAt: {
       type: String,
     },
+    stripeSubscriptionId: {
+      type: String,
+    },
     createdAt: {
       type: Date,
       default: Date.now,

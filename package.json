@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon index.js"
+    "dev": "nodemon index.js",
+    "seed": "node data/runSeed.js",
+    "create-admin": "node data/createAdmin.js"
   },
   "repository": {
     "type": "git",
@@ -25,6 +27,7 @@
     "mongoose": "^9.12.2",
     "nodemon": "^3.1.14",
     "router": "^2.3.0",
-    "routes": "^2.1.0"
+    "routes": "^2.1.0",
+    "stripe": "^23.2.0"
   }
 }

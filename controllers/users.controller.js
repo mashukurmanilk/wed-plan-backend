@@ -37,7 +37,12 @@ export const getAllUsers = async (req, res) => {
 
 export const getUserById = async (req, res) => {
   try {
-    const user = await User.findById(req.params.id);
+    const { id } = req.params;
+    if (req.user.role !== 'admin' && req.user._id !== id) {
+      return res.status(403).json({ message: 'Forbidden: Cannot access another user\'s profile' });
+    }
+
+    const user = await User.findById(id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
@@ -50,24 +55,27 @@ export const getUserById = async (req, res) => {
 
 export const createOrUpdateUser = async (req, res) => {
   try {
-    const { email, name, role, businessName, image, phone, bio } = req.body;
+    const email = (req.user?.email || req.body.email)?.toLowerCase();
     if (!email) {
       return res.status(400).json({ message: 'Email is required' });
     }
 
-    let user = await User.findOne({ email: email.toLowerCase() });
+    const { name, businessName, image, phone, bio } = req.body;
+    const requestedRole = req.body.role === 'vendor' ? 'vendor' : 'customer';
+
+    let user = await User.findOne({ email });
 
     if (!user) {
       user = new User({
-        _id: req.body._id || `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        name: name || 'WedPlan Member',
-        email: email.toLowerCase(),
-        role: role || 'customer',
+        _id: req.user?._id || req.body._id || `usr_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        name: name || req.user?.name || 'WedPlan Member',
+        email,
+        role: requestedRole, // Never allow 'admin' via public sync
         businessName,
         image,
         phone,
         bio,
-        subscriptionPlan: req.body.subscriptionPlan || 'free',
+        subscriptionPlan: 'free',
         isBlocked: false,
       });
       await user.save();
@@ -75,9 +83,9 @@ export const createOrUpdateUser = async (req, res) => {
     } else {
       if (name) user.name = name;
       if (image) user.image = image;
-      if (businessName) user.businessName = businessName;
-      if (phone) user.phone = phone;
-      if (bio) user.bio = bio;
+      if (businessName !== undefined) user.businessName = businessName;
+      if (phone !== undefined) user.phone = phone;
+      if (bio !== undefined) user.bio = bio;
       user.updatedAt = new Date();
       await user.save();
       return res.status(200).json(user);
@@ -91,9 +99,14 @@ export const createOrUpdateUser = async (req, res) => {
 export const updateProfile = async (req, res) => {
   try {
     const { id } = req.params;
+    if (req.user._id !== id && req.user.role !== 'admin') {
+      return res.status(403).json({ message: 'Forbidden: Cannot update another user\'s profile' });
+    }
+
     const safeData = { ...req.body };
 
-    // Prevent direct modification of role and subscription through profile update
+    // Prevent direct modification of role, subscription, and block status
+    delete safeData._id;
     delete safeData.role;
     delete safeData.subscriptionPlan;
     delete safeData.subscriptionExpiresAt;
@@ -116,6 +129,10 @@ export const updateProfile = async (req, res) => {
 export const toggleUserBlock = async (req, res) => {
   try {
     const { id } = req.params;
+    if (req.user._id === id) {
+      return res.status(400).json({ message: 'Administrators cannot block their own account' });
+    }
+
     const user = await User.findById(id);
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
@@ -153,7 +170,6 @@ export const seedDatabase = async (req, res) => {
       await Transaction.deleteMany({});
     }
 
-    // Insert seeds if empty
     if ((await User.countDocuments()) === 0) {
       await User.insertMany(INITIAL_USERS);
     }
