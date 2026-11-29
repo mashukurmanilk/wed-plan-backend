@@ -3,7 +3,7 @@ import Transaction from '../models/Transaction.js';
 import User from '../models/User.js';
 
 const getStripe = () => {
-  if (!process.env.STRIPE_SECRET_KEY) throw new Error('STRIPE_SECRET_KEY is not configured');
+  if (!process.env.STRIPE_SECRET_KEY?.startsWith('sk_test_')) throw new Error('Configure a Stripe test-mode secret key');
   return new Stripe(process.env.STRIPE_SECRET_KEY);
 };
 
@@ -27,11 +27,18 @@ export const createCheckoutSession = async (req, res) => {
     if (process.env.STRIPE_PRICE_ID) sessionParams.line_items = [{ price: process.env.STRIPE_PRICE_ID, quantity: 1 }];
     else sessionParams.line_items = [{ price_data: { currency: 'usd', unit_amount: 4900, recurring: { interval: 'month' }, product_data: { name: 'WedPlan Premium Vendor' } }, quantity: 1 }];
     const session = await stripe.checkout.sessions.create(sessionParams);
-    await Transaction.create({
-      vendorId: String(vendor._id), vendorName: vendor.name, vendorEmail: vendor.email,
-      plan: 'premium', amount: 49, currency: 'usd', stripeSessionId: session.id,
-      status: 'pending',
-    });
+    try {
+      await Transaction.create({
+        vendorId: String(vendor._id), vendorName: vendor.name, vendorEmail: vendor.email,
+        plan: 'premium', amount: 49, currency: 'usd', stripeSessionId: session.id,
+        status: 'pending',
+      });
+    } catch (error) {
+      // A fast webhook may have recorded this completed session before this insert.
+      if (error.code !== 11000) throw error;
+      const alreadyRecorded = await Transaction.findOne({ stripeSessionId: session.id });
+      if (!alreadyRecorded) throw error;
+    }
     return res.status(201).json({ url: session.url, sessionId: session.id });
   } catch (err) {
     console.error('Error creating Stripe Checkout session:', err);
@@ -54,7 +61,13 @@ export const handleStripeWebhook = async (req, res) => {
       const vendorId = session.metadata?.vendorId || session.client_reference_id;
       const transaction = await Transaction.findOneAndUpdate(
         { stripeSessionId: session.id },
-        { $set: { status: 'succeeded', stripeSubscriptionId: session.subscription || undefined, updatedAt: new Date() } },
+        { $set: {
+          status: 'succeeded',
+          amount: (session.amount_total || 4900) / 100,
+          currency: session.currency || 'usd',
+          stripeSubscriptionId: session.subscription || undefined,
+          updatedAt: new Date(),
+        } },
         { new: true }
       );
       if (!transaction && session.payment_status === 'paid' && vendorId) {
@@ -80,7 +93,7 @@ export const handleStripeWebhook = async (req, res) => {
       const subscriptionId = object.subscription || object.id;
       const transaction = await Transaction.findOne({ stripeSubscriptionId: subscriptionId });
       if (transaction) {
-        if (event.type === 'invoice.payment_failed') transaction.status = 'failed';
+        if (event.type === 'invoice.payment_failed' && transaction.status === 'pending') transaction.status = 'failed';
         await transaction.save();
         const vendor = await User.findById(transaction.vendorId);
         if (vendor) {

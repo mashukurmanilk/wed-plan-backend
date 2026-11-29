@@ -1,6 +1,11 @@
 import Service from '../models/Services.js';
 import User from '../models/User.js';
 
+const hasActivePremium = (vendor) => Boolean(
+  vendor && vendor.subscriptionPlan === 'premium' && vendor.stripeSubscriptionId &&
+  (!vendor.subscriptionExpiresAt || new Date(vendor.subscriptionExpiresAt).getTime() > Date.now())
+);
+
 export const getAllServices = async (req, res) => {
   try {
     const { category, status, isActive, vendorId, search, featured, limit } = req.query;
@@ -106,7 +111,7 @@ export const createService = async (req, res) => {
 
     // Check vendor's subscription plan & active service count
     const vendor = await User.findById(vendorId);
-    const isFreePlan = !vendor || vendor.subscriptionPlan !== 'premium';
+    const isFreePlan = !hasActivePremium(vendor);
 
     if (isFreePlan) {
       const activeCount = await Service.countDocuments({
@@ -220,7 +225,7 @@ export const toggleServiceActive = async (req, res) => {
     // If activating, verify free plan limit
     if (!service.isActive) {
       const vendor = await User.findById(service.vendorId);
-      const isFreePlan = !vendor || vendor.subscriptionPlan !== 'premium';
+      const isFreePlan = !hasActivePremium(vendor);
       if (isFreePlan) {
         const activeCount = await Service.countDocuments({
           vendorId: service.vendorId,

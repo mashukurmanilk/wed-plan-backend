@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
 import User from '../models/User.js';
 
-const getJwtSecret = () =>
-  process.env.BETTER_AUTH_SECRET || " ";
+const getJwtSecret = () => {
+  if (!process.env.BETTER_AUTH_SECRET) throw new Error('BETTER_AUTH_SECRET is not configured');
+  return process.env.BETTER_AUTH_SECRET;
+};
 
 function base64UrlDecode(str) {
   const padded = str.replace(/-/g, '+').replace(/_/g, '/');

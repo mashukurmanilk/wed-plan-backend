@@ -12,7 +12,7 @@ import {
 const router = express.Router();
 
 // List transactions — vendors (own) or admin (all); controller enforces the filter
-router.get('/', verifyJWT, verifyRole('vendor', 'admin'), getAllTransactions);
+router.get('/', verifyJWT, checkBlocked, verifyRole('vendor', 'admin'), getAllTransactions);
 
 // Stripe webhook is mounted before express.json() in index.js, since Stripe signs raw bytes.
 // Checkout identity is always taken from the verified backend JWT.

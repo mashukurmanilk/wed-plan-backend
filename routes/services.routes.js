@@ -34,9 +34,9 @@ router.patch('/:id', verifyJWT, checkBlocked, verifyRole('vendor', 'admin'), upd
 router.patch('/:id/toggle-active', verifyJWT, checkBlocked, verifyRole('vendor', 'admin'), toggleServiceActive);
 
 // Approve / reject service — admin only
-router.patch('/:id/status', verifyJWT, verifyRole('admin'), updateServiceStatus);
+router.patch('/:id/status', verifyJWT, checkBlocked, verifyRole('admin'), updateServiceStatus);
 
 // Delete service — vendor (own) or admin
-router.delete('/:id', verifyJWT, verifyRole('vendor', 'admin'), deleteService);
+router.delete('/:id', verifyJWT, checkBlocked, verifyRole('vendor', 'admin'), deleteService);
 
 export default router;

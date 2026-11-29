@@ -56,8 +56,8 @@ export const issueToken = async (req, res) => {
       expiresAt: { $gt: new Date() },
     });
     if (!authSession) return res.status(401).json({ message: 'Better Auth session is invalid or expired' });
-    const authUser = await mongoose.connection.collection('user').findOne({ _id: betterAuthUserId });
-    if (!authUser || authUser.email?.toLowerCase() !== email.toLowerCase()) {
+    const authUser = await mongoose.connection.collection('user').findOne({ email: email.toLowerCase() });
+    if (!authUser || String(authUser._id) !== String(authSession.userId) || authUser.email?.toLowerCase() !== email.toLowerCase()) {
       return res.status(401).json({ message: 'Better Auth session does not match this account' });
     }
 
@@ -66,11 +66,18 @@ export const issueToken = async (req, res) => {
       return res.status(404).json({ message: 'User not found. Please register first.' });
     }
 
+    // A seeded business record alone must never grant administrative access.
+    // Admin status must also be granted to the authenticated Better Auth identity.
+    if (dbUser.role === 'admin' && authUser.role !== 'admin') {
+      return res.status(403).json({ message: 'Administrator access has not been provisioned for this account.' });
+    }
+
     if (dbUser.isBlocked) {
       return res.status(403).json({ message: 'Account is blocked by administrator.' });
     }
 
-    const secret = process.env.BETTER_AUTH_SECRET || ' ';
+    const secret = process.env.BETTER_AUTH_SECRET;
+    if (!secret) return res.status(500).json({ message: 'Authentication is not configured' });
     const now = Math.floor(Date.now() / 1000);
 
     const payload = {

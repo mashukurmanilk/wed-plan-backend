@@ -31,6 +31,6 @@ router.patch('/:id/status', verifyJWT, checkBlocked, verifyRole('vendor'), updat
 router.patch('/:id/cancel', verifyJWT, checkBlocked, verifyRole('customer'), cancelBooking);
 
 // Hard-delete a booking — admin only
-router.delete('/:id', verifyJWT, verifyRole('admin'), deleteBooking);
+router.delete('/:id', verifyJWT, checkBlocked, verifyRole('admin'), deleteBooking);
 
 export default router;

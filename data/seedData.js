@@ -51,8 +51,7 @@ export const INITIAL_USERS = [
     location: 'Napa Valley, CA',
     bio: 'Premier luxury chateau wedding venue offering panoramic vineyard vistas, Michelin-inspired catering, and bespoke botanical design.',
     image: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=500&q=80',
-    subscriptionPlan: 'premium',
-    subscriptionExpiresAt: '2027-12-31T23:59:59Z',
+    subscriptionPlan: 'free',
     createdAt: new Date('2025-11-20T14:30:00Z'),
     updatedAt: new Date('2026-01-05T12:00:00Z'),
   },
@@ -67,24 +66,9 @@ export const INITIAL_USERS = [
     location: 'Los Angeles, CA',
     bio: 'Parisian-trained couture bridal atelier and luxury botanical design house serving California and destination weddings.',
     image: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=500&q=80',
-    subscriptionPlan: 'premium',
-    subscriptionExpiresAt: '2027-11-15T23:59:59Z',
+    subscriptionPlan: 'free',
     createdAt: new Date('2025-12-05T10:00:00Z'),
     updatedAt: new Date('2026-01-20T15:00:00Z'),
-  },
-  {
-    _id: 'usr_admin_1',
-    name: 'Sarah Jenkins',
-    businessName: 'WedPlan Moderation & Ops',
-    email: 'admin@wedplan.com',
-    role: 'admin',
-    isBlocked: false,
-    phone: '+1 (800) 555-0199',
-    bio: 'WedPlan Head of Marketplace Operations & Quality Assurance.',
-    image: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=500&q=80',
-    subscriptionPlan: 'premium',
-    createdAt: new Date('2025-01-01T00:00:00Z'),
-    updatedAt: new Date('2026-01-01T00:00:00Z'),
   },
 ];
 
@@ -557,33 +541,5 @@ export const INITIAL_BOOKINGS = [
   },
 ];
 
-export const INITIAL_TRANSACTIONS = [
-  {
-    _id: 'txn_1001',
-    vendorId: 'usr_vendor_premium_1',
-    vendorName: 'Julian Montgomery',
-    vendorEmail: 'julian@starlightestates.com',
-    plan: 'premium',
-    amount: 49.0,
-    currency: 'usd',
-    stripeSessionId: 'cs_test_a1b2c3d4e5f6g7h8i9j0k1l2',
-    stripeSubscriptionId: 'sub_1QwedPlanPremiumXyZ',
-    status: 'succeeded',
-    createdAt: new Date('2026-01-05T12:00:00Z'),
-    updatedAt: new Date('2026-01-05T12:00:00Z'),
-  },
-  {
-    _id: 'txn_1002',
-    vendorId: 'usr_vendor_premium_2',
-    vendorName: 'Camille Laurent',
-    vendorEmail: 'camille@maisonlaurent.com',
-    plan: 'premium',
-    amount: 49.0,
-    currency: 'usd',
-    stripeSessionId: 'cs_test_m9n8b7v6c5x4z3a2s1d0f9g8',
-    stripeSubscriptionId: 'sub_1QwedPlanPremiumAbC',
-    status: 'succeeded',
-    createdAt: new Date('2026-01-20T15:00:00Z'),
-    updatedAt: new Date('2026-01-20T15:00:00Z'),
-  },
-];
+// Financial records are created exclusively from verified Stripe webhook events.
+export const INITIAL_TRANSACTIONS = [];
