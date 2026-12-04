@@ -38,6 +38,9 @@ const transactionSchema = new mongoose.Schema(
     stripeSubscriptionId: {
       type: String,
     },
+    bookingId: {
+      type: String,
+    },
     status: {
       type: String,
       enum: ['pending', 'succeeded', 'failed'],

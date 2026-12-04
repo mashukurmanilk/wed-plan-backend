@@ -32,8 +32,12 @@ async function run() {
     const authUsers = mongoose.connection.collection('user');
     const authUser = await authUsers.findOne({ email });
     if (!authUser) throw new Error('Better Auth user was not found after signup.');
-    if (alreadyExists && authUser.role !== 'admin') {
-      throw new Error('This email already belongs to a non-admin Better Auth account. Verify ownership and safely provision a new admin identity first.');
+    if (alreadyExists) {
+      const verified = await fetch(`${frontendUrl}/api/auth/sign-in/email`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+      });
+      if (!verified.ok) throw new Error('This email already exists; the supplied admin password did not authenticate that account.');
     }
     await authUsers.updateOne({ _id: authUser._id }, { $set: { role: 'admin' } });
     await User.findOneAndUpdate(

@@ -71,6 +71,9 @@ export const issueToken = async (req, res) => {
     if (dbUser.role === 'admin' && authUser.role !== 'admin') {
       return res.status(403).json({ message: 'Administrator access has not been provisioned for this account.' });
     }
+    const activePlan = dbUser.subscriptionPlan === 'premium' && dbUser.stripeSubscriptionId
+      ? 'premium'
+      : 'free';
 
     if (dbUser.isBlocked) {
       return res.status(403).json({ message: 'Account is blocked by administrator.' });
@@ -86,7 +89,7 @@ export const issueToken = async (req, res) => {
       email: dbUser.email,
       name: dbUser.name,
       role: dbUser.role,
-      subscriptionPlan: dbUser.subscriptionPlan || 'free',
+      subscriptionPlan: activePlan,
       isBlocked: Boolean(dbUser.isBlocked),
       betterAuthUserId: betterAuthUserId || null,
       iat: now,
@@ -102,10 +105,11 @@ export const issueToken = async (req, res) => {
         email: dbUser.email,
         name: dbUser.name,
         role: dbUser.role,
-        subscriptionPlan: dbUser.subscriptionPlan || 'free',
+        subscriptionPlan: activePlan,
         isBlocked: Boolean(dbUser.isBlocked),
         businessName: dbUser.businessName || null,
         image: dbUser.image || null,
+        stripeCustomerId: dbUser.stripeCustomerId || null,
         phone: dbUser.phone || null,
         bio: dbUser.bio || null,
         createdAt: dbUser.createdAt,

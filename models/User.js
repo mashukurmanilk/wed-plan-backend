@@ -53,6 +53,17 @@ const userSchema = new mongoose.Schema(
     stripeSubscriptionId: {
       type: String,
     },
+    stripeCustomerId: {
+      type: String,
+    },
+    stripeAccountId: {
+      type: String,
+    },
+    stripeConnectStatus: {
+      type: String,
+      enum: ['not_started', 'pending', 'ready', 'restricted'],
+      default: 'not_started',
+    },
     createdAt: {
       type: Date,
       default: Date.now,

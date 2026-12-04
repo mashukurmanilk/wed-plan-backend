@@ -8,6 +8,7 @@ import serviceRoutes from "./routes/services.routes.js";
 import bookingRoutes from "./routes/bookings.routes.js";
 import userRoutes from "./routes/users.routes.js";
 import transactionRoutes from "./routes/transactions.routes.js";
+import connectRoutes from "./routes/connect.routes.js";
 import { seedDatabase } from "./controllers/users.controller.js";
 
 import User from "./models/User.js";
@@ -70,6 +71,8 @@ app.use("/api/users", userRoutes);
 
 app.use("/transactions", transactionRoutes);
 app.use("/api/transactions", transactionRoutes);
+app.use("/connect", connectRoutes);
+app.use("/api/connect", connectRoutes);
 
 // Auto-seed helper when DB connects
 const autoSeedIfEmpty = async () => {

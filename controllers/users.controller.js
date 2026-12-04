@@ -27,7 +27,10 @@ export const getAllUsers = async (req, res) => {
       filter.$or = [{ name: regex }, { email: regex }, { businessName: regex }];
     }
 
-    const users = await User.find(filter).sort({ createdAt: -1 }).exec();
+    const users = (await User.find(filter).sort({ createdAt: -1 }).lean()).map((user) => ({
+      ...user,
+      subscriptionPlan: user.subscriptionPlan === 'premium' && !user.stripeSubscriptionId ? 'free' : user.subscriptionPlan,
+    }));
     return res.status(200).json(users);
   } catch (err) {
     console.error('Error fetching users:', err);
@@ -46,7 +49,9 @@ export const getUserById = async (req, res) => {
     if (!user) {
       return res.status(404).json({ message: 'User not found' });
     }
-    return res.status(200).json(user);
+    const result = user.toObject();
+    if (result.subscriptionPlan === 'premium' && !result.stripeSubscriptionId) result.subscriptionPlan = 'free';
+    return res.status(200).json(result);
   } catch (err) {
     console.error('Error fetching user by ID:', err);
     return res.status(500).json({ message: 'Internal server error', error: err.message });

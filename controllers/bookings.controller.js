@@ -103,6 +103,7 @@ export const createBooking = async (req, res) => {
       eventDate,
       eventLocation,
       estimatedPrice: service.price || 0,
+      paymentStatus: 'unpaid',
       guestCount: guestCount || 100,
       message: message || '',
       status: 'pending',
