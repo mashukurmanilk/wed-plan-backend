@@ -7,6 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon index.js",
     "seed": "node data/runSeed.js",
+    "seed:services": "node data/seedServices.js",
     "create-admin": "node data/createAdmin.js"
   },
   "repository": {

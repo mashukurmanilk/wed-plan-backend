@@ -1,4 +1,3 @@
-import { setServers } from 'node:dns/promises';
 import mongoose from 'mongoose';
 import dotenv from 'dotenv';
 import User from '../models/User.js';
@@ -12,12 +11,14 @@ import {
   INITIAL_TRANSACTIONS,
 } from './seedData.js';
 
-setServers(['1.1.1.1', '8.8.8.8']);
 dotenv.config();
 
-const MONGO_URI =
-  process.env.MONGODB_URI ||
-  ' ';
+const MONGO_URI = process.env.MONGODB_DIRECT_URI || process.env.MONGODB_URI;
+
+if (!MONGO_URI) {
+  console.error('MONGODB_URI is not configured.');
+  process.exit(1);
+}
 
 async function runSeed() {
   try {

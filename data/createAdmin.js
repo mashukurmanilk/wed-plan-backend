@@ -12,6 +12,13 @@ const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 const password = process.env.ADMIN_PASSWORD;
 const name = process.env.ADMIN_NAME || 'WedPlan Administrator';
 const frontendUrl = process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+const frontendOrigin = new URL(frontendUrl).origin;
+
+const authRequestHeaders = {
+  'Content-Type': 'application/json',
+  // Better Auth validates browser origins on sign-up/sign-in requests.
+  Origin: frontendOrigin,
+};
 
 async function run() {
   if (!process.env.MONGODB_URI || !email || !password) {
@@ -22,19 +29,22 @@ async function run() {
   try {
     const User = (await import('../models/User.js')).default;
     const signup = await fetch(`${frontendUrl}/api/auth/sign-up/email`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: authRequestHeaders,
       body: JSON.stringify({ email, password, name }),
     });
     const body = await signup.json().catch(() => ({}));
     const alreadyExists = signup.status === 409 || signup.status === 422 || body.code === 'USER_ALREADY_EXISTS' || /already|exists/i.test(body.message || '');
-    if (!signup.ok && !alreadyExists) throw new Error(`Better Auth signup failed (${signup.status}); start the frontend and retry.`);
+    if (!signup.ok && !alreadyExists) {
+      const reason = body.message || body.error || signup.statusText;
+      throw new Error(`Better Auth signup failed (${signup.status}): ${reason || 'check the frontend server logs and auth origin configuration.'}`);
+    }
 
     const authUsers = mongoose.connection.collection('user');
     const authUser = await authUsers.findOne({ email });
     if (!authUser) throw new Error('Better Auth user was not found after signup.');
     if (alreadyExists) {
       const verified = await fetch(`${frontendUrl}/api/auth/sign-in/email`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: authRequestHeaders,
         body: JSON.stringify({ email, password }),
       });
       if (!verified.ok) throw new Error('This email already exists; the supplied admin password did not authenticate that account.');

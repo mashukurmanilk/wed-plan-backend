@@ -50,13 +50,18 @@ export const issueToken = async (req, res) => {
       return res.status(400).json({ message: 'A valid Better Auth session is required' });
     }
 
+    const authUser = await mongoose.connection.collection('user').findOne({ email: email.toLowerCase() });
+    if (!authUser || String(authUser._id) !== betterAuthUserId) {
+      return res.status(401).json({ message: 'Better Auth session does not match this account' });
+    }
+    // Better Auth's Mongo adapter stores userId as ObjectId by default but
+    // returns a string to the browser. Support existing string IDs as well.
     const authSession = await mongoose.connection.collection('session').findOne({
       token: sessionToken,
-      userId: betterAuthUserId,
+      userId: { $in: [authUser._id, betterAuthUserId] },
       expiresAt: { $gt: new Date() },
     });
     if (!authSession) return res.status(401).json({ message: 'Better Auth session is invalid or expired' });
-    const authUser = await mongoose.connection.collection('user').findOne({ email: email.toLowerCase() });
     if (!authUser || String(authUser._id) !== String(authSession.userId) || authUser.email?.toLowerCase() !== email.toLowerCase()) {
       return res.status(401).json({ message: 'Better Auth session does not match this account' });
     }

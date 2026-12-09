@@ -1,4 +1,3 @@
-import { setServers } from "node:dns/promises";
 import express from "express";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
@@ -23,13 +22,6 @@ import {
   INITIAL_TRANSACTIONS,
 } from "./data/seedData.js";
 
-// Ensure DNS resolves correctly for MongoDB SRV on Windows
-try {
-  setServers(["1.1.1.1", "8.8.8.8"]);
-} catch (e) {
-  console.warn("Notice setting DNS servers:", e.message);
-}
-
 dotenv.config();
 
 const app = express();
@@ -49,12 +41,43 @@ app.use(express.json());
 
 // Health check endpoints
 app.get(["/health", "/api/health"], (req, res) => {
+  const databaseConnected = mongoose.connection.readyState === 1;
   return res.status(200).json({
     status: "ok",
-    database: mongoose.connection.readyState === 1 ? "connected" : "connecting/disconnected",
+    database: databaseConnected ? "connected" : "connecting/disconnected",
     timestamp: new Date().toISOString(),
   });
 });
+
+// Do not let Mongoose buffer requests for several seconds while Atlas is
+// unreachable. Clients get an explicit database-unavailable response instead.
+const requireDatabase = (req, res, next) => {
+  if (mongoose.connection.readyState !== 1) {
+    return res.status(503).json({
+      message: "Database unavailable",
+      error: "MongoDB connection is not ready",
+    });
+  }
+  return next();
+};
+
+app.use(
+  [
+    "/services",
+    "/api/services",
+    "/bookings",
+    "/api/bookings",
+    "/users",
+    "/api/users",
+    "/transactions",
+    "/api/transactions",
+    "/connect",
+    "/api/connect",
+    "/seed",
+    "/api/seed",
+  ],
+  requireDatabase
+);
 
 // Seed endpoint
 app.post(["/seed", "/api/seed"], seedDatabase);
@@ -103,21 +126,27 @@ const autoSeedIfEmpty = async () => {
   }
 };
 
-const MONGO_URI =
-  process.env.MONGODB_URI ||
-  " ";
+const MONGO_URI = process.env.MONGODB_DIRECT_URI || process.env.MONGODB_URI;
 
-mongoose
-  .connect(MONGO_URI, {
-    dbName: "wedplan",
-  })
-  .then(async () => {
-    console.log("Connected to MongoDB Atlas (wedplan database)");
-    await autoSeedIfEmpty();
-  })
-  .catch((err) => {
-    console.error("MongoDB connection error:", err.message);
-  });
+if (!MONGO_URI) {
+  console.error("MONGODB_URI is not configured. Database-backed routes will be unavailable.");
+}
+
+if (MONGO_URI) {
+  mongoose
+    .connect(MONGO_URI, {
+      dbName: "wedplan",
+      serverSelectionTimeoutMS: 10000,
+      connectTimeoutMS: 10000,
+    })
+    .then(async () => {
+      console.log("Connected to MongoDB Atlas (wedplan database)");
+      await autoSeedIfEmpty();
+    })
+    .catch((err) => {
+      console.error("MongoDB connection error:", err.message);
+    });
+}
 
 const db = mongoose.connection;
 db.on("error", (err) => {
